@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KYRANOCUP | SQL DATABASE</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;900&family=Inter:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root { --red: #ff4655; --bg: #0f1419; --card: #1b232b; --border: #303942; }
+        body { font-family: 'Inter', sans-serif; background: var(--bg); color: #ececec; overflow-x: hidden; margin: 0; }
+        .vlr-font { font-family: 'Orbitron', sans-serif; }
+        .glow-hover:hover { box-shadow: 0 0 20px rgba(255, 70, 85, 0.2); border-color: var(--red) !important; }
+        .live-dot { height: 8px; width: 8px; background-color: var(--red); border-radius: 50%; display: inline-block; animation: pulse 1s infinite; }
+        @keyframes pulse { 0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 70, 85, 0.7); } 70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(255, 70, 85, 0); } 100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 70, 85, 0); } }
+        .vlr-card { background: var(--card); border: 1px solid var(--border); transition: all 0.3s ease; }
+        .vlr-input { background: #0a0e12; border: 1px solid var(--border); color: white; padding: 12px; border-radius: 6px; width: 100%; outline: none; }
+        .vlr-input:focus { border-color: var(--red); }
+        .nav-link { font-size: 11px; font-weight: 900; text-transform: uppercase; color: #7a828d; padding: 0 15px; height: 100%; display: flex; align-items: center; cursor: pointer; position: relative; transition: 0.2s; }
+        .nav-link:hover { color: white; }
+        .nav-link.active { color: white; }
+        .nav-link.active::after { content: ''; position: absolute; bottom: 0; left: 0; width: 100%; height: 3px; background: var(--red); box-shadow: 0 0 10px var(--red); }
+        .admin-btn { background: var(--red); font-weight: 900; text-transform: uppercase; padding: 10px 20px; border-radius: 4px; cursor: pointer; transition: 0.3s; border:none; color:white; font-size: 11px; }
+        .admin-btn:hover { filter: brightness(1.2); transform: translateY(-2px); }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // --- CONFIGURATION SUPABASE CORRIGÉE ---
+        const supabaseUrl = 'https://rirtdlofwvxfscaakeia.supabase.co';
+        const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJpcnRkbG9md3Z4ZnNjYWFrZWlhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njg2Nzg2NzIsImV4cCI6MjA4NDI1NDY3Mn0.rUNW6TW2w_kjCQQpU0mbtaFyO6UCMBrepH9Oe8XZV5E';
+        
+        // On nomme l'instance 'supabaseClient' pour éviter le conflit avec l'objet global 'supabase'
+        const supabaseClient = supabase.createClient(supabaseUrl, supabaseKey);
+
+        const App = () => {
+            const [users, setUsers] = useState([]);
+            const [currentUser, setCurrentUser] = useState(() => JSON.parse(localStorage.getItem('kyra_sess')) || null);
+            const [news, setNews] = useState([]);
+            const [matches, setMatches] = useState([]);
+            const [ranks, setRanks] = useState([]);
+            const [view, setView] = useState('home');
+            const [authMode, setAuthMode] = useState(null);
+
+            useEffect(() => {
+                fetchData();
+            }, []);
+
+            const fetchData = async () => {
+                const { data: newsData } = await supabaseClient.from('news').select('*').order('id', { ascending: false });
+                const { data: matchData } = await supabaseClient.from('matches').select('*');
+                const { data: rankData } = await supabaseClient.from('ranks').select('*').order('pts', { ascending: false });
+                const { data: usersData } = await supabaseClient.from('users').select('*');
+                
+                if (newsData) setNews(newsData);
+                if (matchData) setMatches(matchData);
+                if (rankData) setRanks(rankData);
+                if (usersData) setUsers(usersData);
+            };
+
+            const handleSignUp = async (e) => {
+                e.preventDefault();
+                const u = e.target.u.value;
+                const p = e.target.p.value;
+                const newUser = { user: u, pass: p, role: 'player', grade: 'PROSPECT' };
+                
+                const { data, error } = await supabaseClient.from('users').insert([newUser]).select();
+                if (error) return alert("Erreur ou utilisateur déjà existant");
+                
+                setUsers([...users, data[0]]);
+                setCurrentUser(data[0]);
+                localStorage.setItem('kyra_sess', JSON.stringify(data[0]));
+                setAuthMode(null);
+            };
+
+            const handleLogin = (e) => {
+                e.preventDefault();
+                const found = users.find(x => x.user === e.target.u.value && x.pass === e.target.p.value);
+                if (found) { 
+                    setCurrentUser(found); 
+                    localStorage.setItem('kyra_sess', JSON.stringify(found));
+                    setAuthMode(null); 
+                } else alert("Identifiants incorrects");
+            };
+
+            const handleAddMatch = async (e) => {
+                e.preventDefault();
+                const newM = { event: e.target.ev.value, t1: e.target.t1.value, t2: e.target.t2.value, s1: 0, s2: 0, status: 'upcoming' };
+                const { data } = await supabaseClient.from('matches').insert([newM]).select();
+                if (data) setMatches([...matches, data[0]]);
+                e.target.reset();
+            };
+
+            const updateScore = async (id, side, val) => {
+                const match = matches.find(m => m.id === id);
+                const update = side === 1 ? { s1: Math.max(0, match.s1 + val) } : { s2: Math.max(0, match.s2 + val) };
+                
+                const { error } = await supabaseClient.from('matches').update(update).eq('id', id);
+                if (!error) {
+                    setMatches(matches.map(m => m.id === id ? { ...m, ...update } : m));
+                }
+            };
+
+            const finishMatch = async (match, winner) => {
+                await supabaseClient.from('matches').update({ status: 'finished', winner }).eq('id', match.id);
+                const { data: existingRank } = await supabaseClient.from('ranks').select('*').eq('team', winner).single();
+                
+                if (existingRank) {
+                    await supabaseClient.from('ranks').update({ pts: existingRank.pts + 25 }).eq('team', winner);
+                } else {
+                    await supabaseClient.from('ranks').insert([{ team: winner, pts: 25 }]);
+                }
+                fetchData();
+            };
+
+            const handleAddNews = async (e) => {
+                e.preventDefault();
+                const newN = { title: e.target.t.value, desc: e.target.d.value, img: e.target.i.value };
+                const { data } = await supabaseClient.from('news').insert([newN]).select();
+                if (data) setNews([data[0], ...news]);
+                e.target.reset();
+            };
+
+            return (
+                <div className="min-h-screen flex flex-col">
+                    <nav className="h-16 bg-[#1b232b]/95 backdrop-blur-md border-b border-[#303942] flex items-center px-8 justify-between sticky top-0 z-[100]">
+                        <div className="flex items-center gap-8 h-full">
+                            <div className="vlr-font text-2xl font-black italic text-white cursor-pointer" onClick={() => setView('home')}>
+                                KYRANO<span className="text-[#ff4655]">CUP</span>
+                            </div>
+                            <div className="flex h-full">
+                                <div onClick={() => setView('home')} className={`nav-link ${view==='home'?'active':''}`}>Accueil</div>
+                                <div onClick={() => setView('matches')} className={`nav-link ${view==='matches'?'active':''}`}>Matchs</div>
+                                <div onClick={() => setView('stats')} className={`nav-link ${view==='stats'?'active':''}`}>Classement</div>
+                                {currentUser?.role === 'admin' && <div onClick={() => setView('admin')} className={`nav-link text-red-500 font-black ${view==='admin'?'active':''}`}>Panel Admin</div>}
+                            </div>
+                        </div>
+
+                        <div className="flex items-center gap-4">
+                            {currentUser ? (
+                                <div className="flex items-center gap-4 border-l border-white/10 pl-4">
+                                    <div className="text-right">
+                                        <p className="text-[9px] font-black text-red-500 italic leading-none mb-1">{currentUser.grade}</p>
+                                        <p className="text-xs font-bold tracking-widest uppercase">{currentUser.user}</p>
+                                    </div>
+                                    <button onClick={() => {setCurrentUser(null); localStorage.removeItem('kyra_sess'); setView('home')}} className="w-8 h-8 rounded bg-white/5 flex items-center justify-center hover:bg-red-500/20 hover:text-red-500 transition-all font-black">✕</button>
+                                </div>
+                            ) : (
+                                <div className="flex gap-2">
+                                    <button onClick={() => setAuthMode('login')} className="text-[11px] font-black uppercase px-4 py-2 hover:text-white transition-colors">Connexion</button>
+                                    <button onClick={() => setAuthMode('signup')} className="admin-btn">S'inscrire</button>
+                                </div>
+                            )}
+                        </div>
+                    </nav>
+
+                    <main className="max-w-7xl mx-auto w-full mt-10 px-6 pb-20 flex-grow">
+                        {view === 'home' && (
+                            <div className="grid grid-cols-12 gap-10">
+                                <div className="col-span-12 lg:col-span-8 space-y-8">
+                                    <h2 className="vlr-font text-sm font-black uppercase tracking-tighter border-l-4 border-red-500 pl-4">Actualités Récentes</h2>
+                                    {news.map(n => (
+                                        <div key={n.id} className="vlr-card rounded-2xl overflow-hidden relative h-[450px] group animate__animated animate__fadeIn">
+                                            <img src={n.img} className="w-full h-full object-cover opacity-50 group-hover:scale-105 transition-transform duration-[1.5s]" alt="news"/>
+                                            <div className="absolute inset-0 bg-gradient-to-t from-[#0f1419] via-transparent p-10 flex flex-col justify-end">
+                                                <h2 className="vlr-font text-4xl font-black uppercase italic leading-tight mb-4 group-hover:text-red-500 transition-colors">{n.title}</h2>
+                                                <p className="text-gray-300 text-lg max-w-2xl line-clamp-2">{n.desc}</p>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="col-span-12 lg:col-span-4 space-y-6">
+                                    <h3 className="vlr-font text-xs font-black text-red-500 uppercase flex items-center gap-2"><div className="live-dot"></div> Matchs en Direct</h3>
+                                    <div className="space-y-3">
+                                        {matches.filter(m => m.status === 'live').map(m => (
+                                            <div key={m.id} className="vlr-card p-5 rounded-xl border-l-4 border-red-500 animate__animated animate__pulse animate__infinite">
+                                                <div className="flex justify-between text-[10px] font-black text-gray-500 mb-4 uppercase italic">
+                                                    <span>{m.event}</span><span className="text-red-500">LIVE SCORE</span>
+                                                </div>
+                                                <div className="flex justify-between items-center text-sm font-black">
+                                                    <span className="uppercase w-24 text-center">{m.t1}</span>
+                                                    <span className="vlr-font text-2xl bg-black/60 px-4 py-1 rounded-lg text-red-500 shadow-inner">{m.s1} : {m.s2}</span>
+                                                    <span className="uppercase w-24 text-center">{m.t2}</span>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {view === 'matches' && (
+                            <div className="space-y-10">
+                                <h1 className="vlr-font text-5xl font-black italic uppercase text-center">Prochains <span className="text-red-500">Affrontements</span></h1>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-10">
+                                    {matches.filter(m => m.status === 'upcoming').map(m => (
+                                        <div key={m.id} className="vlr-card p-8 rounded-2xl flex justify-between items-center">
+                                            <div className="text-center flex-1"><h4 className="vlr-font text-2xl font-black italic uppercase">{m.t1}</h4></div>
+                                            <div className="mx-8 flex flex-col items-center"><div className="bg-red-500 text-white text-[10px] font-black px-4 py-1 skew-x-[-12deg]">VS</div></div>
+                                            <div className="text-center flex-1"><h4 className="vlr-font text-2xl font-black italic uppercase">{m.t2}</h4></div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {view === 'stats' && (
+                            <div className="max-w-3xl mx-auto space-y-10">
+                                <h1 className="vlr-font text-4xl font-black text-center italic uppercase">Global <span className="text-red-500">Leaderboard</span></h1>
+                                <div className="vlr-card rounded-3xl overflow-hidden">
+                                    {ranks.map((r, i) => (
+                                        <div key={i} className="grid grid-cols-4 p-6 border-b border-white/5 items-center hover:bg-white/5">
+                                            <span className="vlr-font text-2xl font-black italic text-gray-700">#{i+1}</span>
+                                            <span className="vlr-font text-lg font-black uppercase col-span-2">{r.team}</span>
+                                            <span className="text-right"><span className="bg-red-500/10 text-red-500 px-6 py-2 rounded-full font-black italic text-sm">{r.pts} PTS</span></span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {view === 'admin' && currentUser?.role === 'admin' && (
+                            <div className="space-y-10">
+                                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                                    <div className="vlr-card p-8 rounded-2xl">
+                                        <h3 className="text-red-500 font-black mb-6 uppercase text-xs underline">Nouveau Match</h3>
+                                        <form onSubmit={handleAddMatch} className="space-y-4">
+                                            <input name="ev" placeholder="NOM DU TOURNOI" className="vlr-input" required />
+                                            <input name="t1" placeholder="ÉQUIPE A" className="vlr-input" required />
+                                            <input name="t2" placeholder="ÉQUIPE B" className="vlr-input" required />
+                                            <button className="admin-btn w-full py-4">Programmer</button>
+                                        </form>
+                                    </div>
+                                    <div className="vlr-card p-8 rounded-2xl">
+                                        <h3 className="text-blue-500 font-black mb-6 uppercase text-xs underline">Publier News</h3>
+                                        <form onSubmit={handleAddNews} className="space-y-4">
+                                            <input name="t" placeholder="TITRE" className="vlr-input" required />
+                                            <textarea name="d" placeholder="CONTENU" className="vlr-input h-24" required></textarea>
+                                            <input name="i" placeholder="URL IMAGE" className="vlr-input" required />
+                                            <button className="admin-btn w-full bg-blue-600">Publier</button>
+                                        </form>
+                                    </div>
+                                    <div className="vlr-card p-8 rounded-2xl overflow-y-auto max-h-[400px]">
+                                        <h3 className="text-green-500 font-black mb-6 uppercase text-xs underline">Membres</h3>
+                                        {users.map(u => <div key={u.id} className="text-[10px] border-b border-white/5 py-2">{u.user} ({u.role})</div>)}
+                                    </div>
+                                </div>
+                                <div className="vlr-card p-10 rounded-3xl">
+                                    <h2 className="vlr-font text-sm font-black mb-10 uppercase italic">Contrôle des Matchs</h2>
+                                    <div className="grid gap-4">
+                                        {matches.map(m => (
+                                            <div key={m.id} className="flex justify-between items-center bg-black/60 p-6 rounded-2xl border border-white/5">
+                                                <span className="font-black uppercase text-sm">{m.t1} VS {m.t2}</span>
+                                                <div className="flex gap-4 items-center">
+                                                    {m.status === 'upcoming' && <button onClick={() => {supabaseClient.from('matches').update({status:'live'}).eq('id', m.id).then(fetchData)}} className="text-green-500 font-black text-[10px]">Lancer</button>}
+                                                    {m.status === 'live' && (
+                                                        <div className="flex gap-3 items-center">
+                                                            <button onClick={() => updateScore(m.id, 1, 1)} className="bg-red-500 px-2 rounded">+</button>
+                                                            <span className="vlr-font">{m.s1}-{m.s2}</span>
+                                                            <button onClick={() => updateScore(m.id, 2, 1)} className="bg-red-500 px-2 rounded">+</button>
+                                                            <button onClick={() => finishMatch(m, m.s1 > m.s2 ? m.t1 : m.t2)} className="bg-white text-black px-2 text-[10px] font-bold h-6">Terminer</button>
+                                                        </div>
+                                                    )}
+                                                    <button onClick={async () => {await supabaseClient.from('matches').delete().eq('id', m.id); fetchData();}} className="text-red-500 ml-4 font-black">✕</button>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </main>
+
+                    {authMode && (
+                        <div className="fixed inset-0 bg-black/95 z-[200] flex items-center justify-center p-4">
+                            <form onSubmit={authMode === 'login' ? handleLogin : handleSignUp} className="vlr-card p-10 w-full max-w-sm rounded-[2rem] border-red-500/30">
+                                <h2 className="vlr-font text-2xl font-black text-center mb-8">{authMode === 'login' ? 'Connexion' : 'Inscription'}</h2>
+                                <div className="space-y-4">
+                                    <input name="u" placeholder="UTILISATEUR" className="vlr-input" required />
+                                    <input name="p" type="password" placeholder="MOT DE PASSE" className="vlr-input" required />
+                                    <button className="admin-btn w-full py-4">{authMode === 'login' ? 'Entrer' : 'Créer'}</button>
+                                    <p onClick={() => setAuthMode(authMode==='login'?'signup':'login')} className="text-center text-[10px] text-red-500 cursor-pointer uppercase font-bold">Changer de mode</p>
+                                    <p onClick={() => setAuthMode(null)} className="text-center text-[10px] opacity-30 cursor-pointer">Fermer</p>
+                                </div>
+                            </form>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
